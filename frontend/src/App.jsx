@@ -97,7 +97,7 @@ function AppShell() {
     <div className="app-shell">
       <aside className="sidebar">
         <div className="brand">
-          <div className="brand-mark"><ShieldCheck size={20} /></div>
+          <div className="brand-mark"><img src="/logo.svg" alt="" /></div>
           <div><strong>NETSURVIVE</strong><span>Intelligence Console</span></div>
         </div>
         <nav aria-label="Main navigation">

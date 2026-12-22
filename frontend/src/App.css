@@ -67,10 +67,13 @@ textarea:focus-visible {
   height: 32px;
   display: grid;
   place-items: center;
-  border: 1px solid #31504d;
-  border-radius: 7px;
-  color: #58c1ab;
-  background: #101e20;
+  flex: 0 0 32px;
+}
+
+.brand-mark img {
+  display: block;
+  width: 32px;
+  height: 32px;
 }
 
 .brand strong {

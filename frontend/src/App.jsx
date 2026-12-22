@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { BrowserRouter, NavLink, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, NavLink, Route, Routes, useLocation } from 'react-router-dom'
 import {
   Activity, BarChart3, Bell, ChevronDown, CircleGauge, CloudOff, Cpu,
   Download, Globe2, LayoutDashboard, ListChecks, Network, Play, Pause,
@@ -30,25 +30,28 @@ function formatLocalTime(value) {
 }
 
 const navItems = [
-  ['Overview', '/', LayoutDashboard],
-  ['Live Monitoring', '/monitoring', Activity],
-  ['Network Topology', '/topology', Network],
-  ['Outage Simulator', '/simulator', CloudOff],
-  ['Autonomous Recovery', '/recovery', RotateCcw],
-  ['Offline Survival', '/offline', ListChecks],
-  ['Network Analysis', '/intelligence', Cpu],
-  ['Analytics & Reports', '/analytics', BarChart3],
-  ['Event Logs', '/events', Radio],
-  ['Settings', '/settings', Settings],
+  { section: 'Monitor', label: 'Overview', path: '/', icon: LayoutDashboard },
+  { section: 'Monitor', label: 'Live Monitoring', path: '/monitoring', icon: Activity },
+  { section: 'Monitor', label: 'Network Topology', path: '/topology', icon: Network },
+  { section: 'Resilience', label: 'Outage Simulator', path: '/simulator', icon: CloudOff },
+  { section: 'Resilience', label: 'Autonomous Recovery', path: '/recovery', icon: RotateCcw },
+  { section: 'Resilience', label: 'Offline Survival', path: '/offline', icon: ListChecks },
+  { section: 'Insights', label: 'Network Analysis', path: '/intelligence', icon: Cpu },
+  { section: 'Insights', label: 'Analytics & Reports', path: '/analytics', icon: BarChart3 },
+  { section: 'Insights', label: 'Event Logs', path: '/events', icon: Radio },
+  { section: 'System', label: 'Settings', path: '/settings', icon: Settings },
 ]
 
 function AppShell() {
+  const location = useLocation()
   const [status, setStatus] = useState(null)
   const [metrics, setMetrics] = useState([])
   const [events, setEvents] = useState([])
   const [refreshing, setRefreshing] = useState(false)
   const [now, setNow] = useState(() => new Date())
   const [lastUpdated, setLastUpdated] = useState(null)
+  const [connectionError, setConnectionError] = useState('')
+  const currentPage = navItems.find(item => item.path === location.pathname)?.label || 'Network Operations'
 
   useEffect(() => {
     const clockTimer = setInterval(() => setNow(new Date()), 1000)
@@ -67,8 +70,10 @@ function AppShell() {
       setMetrics(metricData)
       setEvents(eventData)
       setLastUpdated(new Date())
+      setConnectionError('')
     } catch (error) {
       console.error(error)
+      setConnectionError('Unable to reach the monitoring service. Check that the backend is running.')
     } finally {
       setRefreshing(false)
     }
@@ -95,11 +100,16 @@ function AppShell() {
           <div className="brand-mark"><ShieldCheck size={20} /></div>
           <div><strong>NETSURVIVE</strong><span>Intelligence Console</span></div>
         </div>
-        <nav>
-          {navItems.map(([label, path, Icon]) => (
-            <NavLink key={path} to={path} end={path === '/'} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
-              <Icon size={18} /><span>{label}</span>
-            </NavLink>
+        <nav aria-label="Main navigation">
+          {['Monitor', 'Resilience', 'Insights', 'System'].map(section => (
+            <div className="nav-section" key={section}>
+              <span className="nav-section-label">{section}</span>
+              {navItems.filter(item => item.section === section).map(({ label, path, icon: Icon }) => (
+                <NavLink key={path} to={path} end={path === '/'} title={label} className={({ isActive }) => isActive ? 'nav-item active' : 'nav-item'}>
+                  <Icon size={17} /><span>{label}</span>
+                </NavLink>
+              ))}
+            </div>
           ))}
         </nav>
         <div className="sidebar-footer">
@@ -112,8 +122,8 @@ function AppShell() {
       <main className="main">
         <header className="topbar">
           <div>
-            <span className="eyebrow">NOC / {status?.mode === 'simulation' ? 'SIMULATION' : 'REAL NETWORK'}</span>
-            <h1>Network Operations</h1>
+            <span className="eyebrow">NOC / {status?.mode === 'simulation' ? 'SIMULATION' : status ? 'REAL NETWORK' : 'CONNECTING'}</span>
+            <h1>{currentPage}</h1>
           </div>
           <div className="top-actions">
             <div className="live-clock" aria-label="Current local time">
@@ -121,12 +131,14 @@ function AppShell() {
               <span>{now.toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span>
             </div>
             <span className={`mode-badge ${status?.mode === 'simulation' ? 'simulation' : ''}`}>
-              {status?.mode === 'simulation' ? 'Simulation Mode' : 'Real Network'}
+              <i />{status?.mode === 'simulation' ? 'Simulation Mode' : status ? 'Real Network' : 'Connecting'}
             </span>
-            <button className="icon-button" aria-label="Refresh" onClick={refresh}><RefreshCw size={18} className={refreshing ? 'spin' : ''} /></button>
+            <button className="icon-button" aria-label="Refresh dashboard data" title="Refresh dashboard data" onClick={refresh} disabled={refreshing}><RefreshCw size={17} className={refreshing ? 'spin' : ''} /></button>
             <button className="icon-button notification" aria-label="Notifications"><Bell size={18} /><i /></button>
           </div>
         </header>
+
+        {connectionError && <div className="connection-banner" role="alert"><span><i />{connectionError}</span><button onClick={refresh}>Retry</button></div>}
 
         <Routes>
           <Route path="/" element={<Overview status={status} chartData={chartData} events={events} now={now} lastUpdated={lastUpdated} />} />
@@ -163,8 +175,18 @@ function Overview({ status, chartData, events, now, lastUpdated }) {
   const dataLabel = status?.mode === 'simulation' ? 'SIMULATED DATA' : 'LIVE REAL DATA'
   return (
     <div className="page">
+      <div className="overview-intro">
+        <div>
+          <span className="eyebrow">NETWORK STATUS</span>
+          <h2>At a glance</h2>
+        </div>
+        <div className="overview-updated">
+          <span className={status?.mode === 'simulation' ? 'source-dot simulation' : 'source-dot'} />
+          <div><strong>{status?.mode === 'simulation' ? 'Simulation data' : 'Real network data'}</strong><span>{lastUpdated ? `Last checked ${formatLocalTime(lastUpdated)}` : 'Waiting for first measurement'}</span></div>
+        </div>
+      </div>
       <div className="metrics-grid">
-        <MetricCard label="Internet Status" value={status?.status || 'Checking'} icon={Wifi} tone="green" detail={status?.mode === 'simulation' ? 'Virtual network' : 'Real-time monitor'} />
+        <MetricCard label="Internet Status" value={status?.status || 'Checking'} icon={Wifi} tone={status?.status === 'offline' ? 'amber' : 'green'} detail={status?.mode === 'simulation' ? 'Virtual network' : 'Measured connection'} />
         <MetricCard label="Health Score" value={status?.health_score ?? '--'} unit="/100" icon={CircleGauge} tone="cyan" detail="Transparent weighted score" />
         <MetricCard label="Average Latency" value={status?.latency ?? '--'} unit=" ms" icon={Activity} tone="blue" detail="Round-trip response" />
         <MetricCard label="Packet Loss" value={status?.packet_loss ?? '--'} unit="%" icon={Radio} tone="amber" detail="Current loss rate" />
@@ -180,8 +202,11 @@ function Overview({ status, chartData, events, now, lastUpdated }) {
                 <CartesianGrid stroke="#1b2a3a" strokeDasharray="3 3" vertical={false} />
                 <XAxis dataKey="time" stroke="#668096" tick={{ fill: '#668096', fontSize: 11 }} tickLine={false} axisLine={false} />
                 <YAxis stroke="#668096" tick={{ fill: '#668096', fontSize: 11 }} tickLine={false} axisLine={false} />
-                <Tooltip contentStyle={{ background: '#101b29', border: '1px solid #26384a', borderRadius: 8 }} />
-                <Area type="monotone" dataKey="latency" stroke="#37c9a5" strokeWidth={2} fill="url(#latencyFill)" />
+                <Tooltip
+                  contentStyle={{ background: '#101923', border: '1px solid #30414d', borderRadius: 6, fontSize: 11 }}
+                  formatter={(value) => [`${value} ms`, 'Latency']}
+                />
+                <Area type="monotone" dataKey="latency" name="Latency" stroke="#55c2a5" strokeWidth={2} fill="url(#latencyFill)" activeDot={{ r: 4, strokeWidth: 0, fill: '#9ae0cb' }} />
               </AreaChart>
             </ResponsiveContainer>
           </div>
@@ -260,12 +285,16 @@ function Monitoring({ status, chartData, now, lastUpdated }) {
               <CartesianGrid stroke="#1b2a3a" strokeDasharray="3 3" vertical={false} />
               <XAxis dataKey="time" stroke="#668096" tick={{ fill: '#668096', fontSize: 11 }} tickLine={false} axisLine={false} />
               <YAxis stroke="#668096" tick={{ fill: '#668096', fontSize: 11 }} tickLine={false} axisLine={false} />
-              <Tooltip contentStyle={{ background: '#101b29', border: '1px solid #26384a', borderRadius: 8 }} />
-              <Line type="monotone" dataKey="latency" stroke="#37c9a5" strokeWidth={2} dot={false} />
-              <Line type="monotone" dataKey="loss" stroke="#f1b76b" strokeWidth={2} dot={false} />
+              <Tooltip
+                contentStyle={{ background: '#101923', border: '1px solid #30414d', borderRadius: 6, fontSize: 11 }}
+                formatter={(value, name) => [name === 'loss' ? `${value}%` : `${value} ms`, name === 'loss' ? 'Packet loss' : 'Latency']}
+              />
+              <Line type="monotone" dataKey="latency" name="Latency" stroke="#55c2a5" strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
+              <Line type="monotone" dataKey="loss" name="Packet loss" stroke="#d7a85e" strokeWidth={2} dot={false} activeDot={{ r: 4, strokeWidth: 0 }} />
             </LineChart>
           </ResponsiveContainer>
         </div>
+        <div className="chart-legend"><span><i className="legend-latency" />Latency (ms)</span><span><i className="legend-loss" />Packet loss (%)</span></div>
         <TelemetryFooter now={now} lastUpdated={lastUpdated} mode={status?.mode} />
       </section>
     </div>
@@ -274,31 +303,183 @@ function Monitoring({ status, chartData, now, lastUpdated }) {
 
 function Topology({ compact = false, status, now, lastUpdated }) {
   const [topology, setTopology] = useState(null)
-  useEffect(() => { api('/api/network/topology').then(setTopology).catch(console.error) }, [])
-  const nodes = topology?.nodes || [
-    { id: 'device', label: 'User Device', status: 'active', x: 50, y: 12 },
-    { id: 'router', label: 'Router', status: 'active', x: 50, y: 33 },
-    { id: 'gateway', label: 'Gateway', status: status?.status === 'offline' ? 'failed' : 'active', x: 25, y: 58 },
-    { id: 'dns', label: 'DNS', status: 'active', x: 75, y: 58 },
-    { id: 'internet', label: 'Internet', status: status?.status === 'online' ? 'active' : 'failed', x: 50, y: 82 },
-  ]
-  return (
-    <div className={`topology-map ${compact ? 'compact' : ''}`}>
-      {nodes.map(node => (
-        <div key={node.id} className={`topology-node ${node.status}`} style={{ left: `${node.x}%`, top: `${node.y}%` }}>
-          <div className="node-icon">{node.id === 'backup' ? <ShieldCheck /> : node.id === 'internet' ? <Globe2 /> : <Network />}</div>
-          <span>{node.label}</span>
-        </div>
-      ))}
+  const [interfaces, setInterfaces] = useState([])
+  const [selectedId, setSelectedId] = useState('internet')
+  const [topologyError, setTopologyError] = useState('')
+
+  useEffect(() => {
+    let mounted = true
+    async function loadTopology() {
+      try {
+        const [topologyData, interfaceData] = await Promise.all([
+          api('/api/network/topology'),
+          api('/api/network/interfaces'),
+        ])
+        if (mounted) {
+          setTopology(topologyData)
+          setInterfaces(interfaceData.interfaces || [])
+          setTopologyError('')
+        }
+      } catch (error) {
+        console.error(error)
+        if (mounted) setTopologyError('Topology data is temporarily unavailable.')
+      }
+    }
+    loadTopology()
+    const timer = setInterval(loadTopology, 5000)
+    return () => {
+      mounted = false
+      clearInterval(timer)
+    }
+  }, [status?.mode])
+
+  const nodes = topology?.nodes || []
+  const links = topology?.links || []
+  const selectedNode = nodes.find(node => node.id === selectedId) || nodes[0]
+  const activeNodes = nodes.filter(node => node.status === 'active').length
+  const activeLinks = links.filter(link => link.status === 'active').length
+
+  function nodeIcon(kind) {
+    if (kind === 'device') return <Wifi size={compact ? 17 : 19} />
+    if (kind === 'interface') return <Network size={compact ? 17 : 19} />
+    if (kind === 'gateway') return <Activity size={compact ? 17 : 19} />
+    if (kind === 'dns' || kind === 'internet') return <Globe2 size={compact ? 17 : 19} />
+    if (kind === 'backup') return <ShieldCheck size={compact ? 17 : 19} />
+    if (kind === 'cloud') return <CloudOff size={compact ? 17 : 19} />
+    return <Radio size={compact ? 17 : 19} />
+  }
+
+  const map = (
+    <div className={`topology-map ${compact ? 'compact' : 'full'}`}>
       <svg className="topology-lines" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <line x1="50" y1="12" x2="50" y2="33" /><line x1="50" y1="33" x2="25" y2="58" /><line x1="50" y1="33" x2="75" y2="58" />
-        <line x1="25" y1="58" x2="50" y2="82" /><line x1="75" y1="58" x2="50" y2="82" />
+        <defs>
+          <marker id={`arrow-${compact ? 'small' : 'large'}`} markerWidth="4" markerHeight="4" refX="3" refY="2" orient="auto">
+            <path d="M0,0 L4,2 L0,4 z" className="topology-arrow" />
+          </marker>
+        </defs>
+        {links.map(link => {
+          const source = nodes.find(node => node.id === link.source)
+          const target = nodes.find(node => node.id === link.target)
+          if (!source || !target) return null
+          return (
+            <line
+              key={`${link.source}-${link.target}`}
+              x1={source.x}
+              y1={source.y}
+              x2={target.x}
+              y2={target.y}
+              className={`topology-link ${link.status}`}
+              markerEnd={`url(#arrow-${compact ? 'small' : 'large'})`}
+            />
+          )
+        })}
       </svg>
+      {nodes.map(node => (
+        <button
+          key={node.id}
+          type="button"
+          className={`topology-node ${node.status} ${compact ? 'compact' : ''} ${selectedId === node.id ? 'selected' : ''}`}
+          style={{ left: `${node.x}%`, top: `${node.y}%` }}
+          onClick={() => setSelectedId(node.id)}
+          title={`${node.label}: ${node.status}`}
+          aria-label={`${node.label}, ${node.status}`}
+          aria-pressed={selectedId === node.id}
+        >
+          <span className="node-icon">{nodeIcon(node.kind)}</span>
+          {!compact && <span className="node-copy"><strong>{node.label}</strong><small>{node.status}</small></span>}
+          {compact && <span>{node.label}</span>}
+        </button>
+      ))}
       <div className="topology-time">
-        {status?.mode === 'simulation' ? 'SIMULATION' : 'REAL'} · {formatLocalTime(lastUpdated || now)}
+        {topology?.mode === 'simulation' ? 'SIMULATION' : 'REAL'} · {formatLocalTime(topology?.updated_at || lastUpdated || now)}
       </div>
     </div>
   )
+
+  if (compact) return map
+
+  return (
+    <div className="page topology-page">
+      <div className="page-heading">
+        <div><span className="eyebrow">NETWORK MAP</span><h2>Network Topology</h2></div>
+        <StatusPill status={status} />
+      </div>
+      <div className="topology-summary">
+        <TopologyStat label="Active nodes" value={`${activeNodes} / ${nodes.length}`} />
+        <TopologyStat label="Active links" value={`${activeLinks} / ${links.length}`} />
+        <TopologyStat label="Latency" value={`${topology?.summary?.latency ?? '--'} ms`} />
+        <TopologyStat label="Packet loss" value={`${topology?.summary?.packet_loss ?? '--'}%`} />
+      </div>
+      {topologyError && <div className="topology-error" role="status">{topologyError}</div>}
+      <div className="topology-detail-layout">
+        <section className="panel topology-canvas-panel">
+          <PanelHeader title="Connectivity map" badge={topology?.mode === 'simulation' ? 'SIMULATION' : 'REAL NETWORK'} />
+          <div className="topology-legend">
+            <span><i className="legend-active" />Active</span>
+            <span><i className="legend-degraded" />Degraded</span>
+            <span><i className="legend-failed" />Failed</span>
+            <span><i className="legend-standby" />Standby</span>
+          </div>
+          {map}
+          <TelemetryFooter now={now} lastUpdated={topology?.updated_at || lastUpdated} mode={topology?.mode || status?.mode} />
+        </section>
+
+        <aside className="topology-inspector">
+          <section className="panel node-inspector">
+            <PanelHeader title="Selected component" />
+            {selectedNode ? (
+              <div className="selected-component">
+                <div className={`metric-icon ${selectedNode.status === 'failed' ? 'amber' : selectedNode.status === 'active' ? 'green' : 'blue'}`}>
+                  {nodeIcon(selectedNode.kind)}
+                </div>
+                <div>
+                  <strong>{selectedNode.label}</strong>
+                  <span className={`component-state ${selectedNode.status}`}>{selectedNode.status}</span>
+                  <p>{selectedNode.detail}</p>
+                </div>
+              </div>
+            ) : <p className="empty">Loading component details…</p>}
+            <div className="component-metrics">
+              <div><span>Jitter</span><strong>{topology?.summary?.jitter ?? '--'} ms</strong></div>
+              <div><span>DNS response</span><strong>{topology?.summary?.dns_response ?? '--'} ms</strong></div>
+              <div><span>Network health</span><strong>{topology?.summary?.health_score ?? '--'} / 100</strong></div>
+            </div>
+          </section>
+
+          <section className="panel interface-panel">
+            <PanelHeader title="Network interfaces" badge={`${interfaces.length}`} />
+            <div className="interface-list">
+              {interfaces.map(item => (
+                <div className="interface-row" key={item.interface_name}>
+                  <span className={`interface-indicator ${item.interface_status === 'available' ? 'active' : 'failed'}`} />
+                  <div><strong>{item.interface_name}</strong><span>{item.interface_type}{item.is_primary ? ' · Primary' : item.is_backup ? ' · Backup' : ''}</span></div>
+                  <small>{item.interface_status}</small>
+                </div>
+              ))}
+              {!interfaces.length && <p className="empty">No interface data received.</p>}
+            </div>
+          </section>
+
+          <section className="panel route-panel">
+            <PanelHeader title="Links and routes" />
+            <div className="route-list">
+              {links.map(link => (
+                <div className="route-row" key={`${link.source}-${link.target}`}>
+                  <span className={`route-state ${link.status}`} />
+                  <div><strong>{nodes.find(node => node.id === link.source)?.label} → {nodes.find(node => node.id === link.target)?.label}</strong><span>{link.label}</span></div>
+                  <small>{link.status}</small>
+                </div>
+              ))}
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function TopologyStat({ label, value }) {
+  return <div className="topology-stat"><span>{label}</span><strong>{value}</strong></div>
 }
 
 function Simulator({ status, onRefresh }) {

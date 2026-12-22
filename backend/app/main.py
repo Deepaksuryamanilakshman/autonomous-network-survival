@@ -269,15 +269,38 @@ def simulated_network_check() -> dict:
 
 def interface_inventory() -> list:
     stats = psutil.net_if_stats()
+    excluded_primary_terms = ("loopback", "vpn", "virtual", "local area connection*")
+    primary_name = next(
+        (
+            name for name, details in stats.items()
+            if details.isup and not any(term in name.lower() for term in excluded_primary_terms)
+        ),
+        None,
+    )
+    if primary_name is None:
+        primary_name = next((name for name, details in stats.items() if details.isup), next(iter(stats), None))
+
     result = []
-    for index, (name, details) in enumerate(stats.items()):
-        interface_type = "Wi-Fi" if "wi-fi" in name.lower() or "wireless" in name.lower() else "Ethernet"
+    for name, details in stats.items():
+        lowered_name = name.lower()
+        if "loopback" in lowered_name:
+            interface_type = "Loopback"
+        elif "wi-fi" in lowered_name or "wireless" in lowered_name:
+            interface_type = "Wi-Fi"
+        elif "bluetooth" in lowered_name:
+            interface_type = "Bluetooth"
+        elif "vpn" in lowered_name:
+            interface_type = "VPN"
+        elif "virtual" in lowered_name or "local area connection*" in lowered_name:
+            interface_type = "Virtual"
+        else:
+            interface_type = "Ethernet"
         result.append({
             "interface_name": name,
             "interface_type": interface_type,
             "interface_status": "available" if details.isup else "down",
-            "is_primary": index == 0,
-            "is_backup": index > 0,
+            "is_primary": name == primary_name,
+            "is_backup": name != primary_name and details.isup and interface_type not in {"Loopback", "Virtual", "VPN"},
         })
     if not result:
         result.append({"interface_name": "Virtual Interface", "interface_type": "Ethernet", "interface_status": "available", "is_primary": 1, "is_backup": 0})
@@ -418,24 +441,75 @@ def network_interfaces():
 
 @app.get("/api/network/topology")
 def topology():
-    state = network_status()["status"]
+    status = network_status()
+    interfaces = interface_inventory()
+    primary = next((item for item in interfaces if item["is_primary"]), interfaces[0])
+    backup_available = any(item["is_backup"] and item["interface_status"] == "available" for item in interfaces)
+    scenario = simulation["scenario"] if monitoring["mode"] == "simulation" else None
+
+    interface_status = "active" if primary["interface_status"] == "available" else "failed"
+    router_status = interface_status
+    gateway_status = "failed" if scenario == "gateway_failure" else "active"
+    dns_status = "failed" if scenario == "dns_failure" else "active"
+    internet_status = "failed" if scenario in {"complete_outage", "gateway_failure", "multiple_failures", "primary_failure"} else (
+        "degraded" if status["status"] == "unstable" else "active" if status["status"] == "online" else "failed"
+    )
+
+    if monitoring["mode"] == "real":
+        gateway_status = "active" if status["gateway_available"] else "failed"
+        dns_status = "active" if status["dns_response"] > 0 else "failed"
+        internet_status = "active" if status["status"] == "online" else "degraded" if status["status"] == "unstable" else "failed"
+
+    if scenario == "primary_failure":
+        interface_status = "failed"
+        router_status = "failed"
+    elif scenario == "complete_outage":
+        internet_status = "failed"
+    elif scenario == "multiple_failures":
+        gateway_status = "failed"
+        dns_status = "failed"
+        internet_status = "failed"
+
+    cloud_status = internet_status
+    backup_status = "standby" if backup_available else "unavailable"
+    if scenario == "primary_failure" and backup_available:
+        backup_status = "active"
+
+    nodes = [
+        {"id": "device", "label": "User Device", "kind": "device", "status": "active", "detail": "Monitoring host", "x": 50, "y": 8},
+        {"id": "interface", "label": primary["interface_name"], "kind": "interface", "status": interface_status, "detail": f'{primary["interface_type"]} · {primary["interface_status"]}', "x": 50, "y": 23},
+        {"id": "router", "label": "Local Router", "kind": "router", "status": router_status, "detail": "Local network path", "x": 50, "y": 39},
+        {"id": "gateway", "label": "Gateway", "kind": "gateway", "status": gateway_status, "detail": "Default route reachability", "x": 29, "y": 56},
+        {"id": "dns", "label": "DNS Resolver", "kind": "dns", "status": dns_status, "detail": "Name resolution probe", "x": 71, "y": 56},
+        {"id": "internet", "label": "Internet", "kind": "internet", "status": internet_status, "detail": f'{status["latency"]} ms · {status["packet_loss"]}% loss', "x": 50, "y": 73},
+        {"id": "cloud", "label": "Cloud Services", "kind": "cloud", "status": cloud_status, "detail": "External service reachability", "x": 50, "y": 89},
+        {"id": "backup", "label": "Backup Interface", "kind": "backup", "status": backup_status, "detail": "Standby path · no automatic switch", "x": 24, "y": 39},
+    ]
+    links = [
+        {"source": "device", "target": "interface", "status": interface_status, "label": "Local adapter"},
+        {"source": "interface", "target": "router", "status": router_status, "label": "LAN / Wi-Fi"},
+        {"source": "router", "target": "gateway", "status": gateway_status, "label": "Default route"},
+        {"source": "router", "target": "dns", "status": dns_status, "label": "DNS query"},
+        {"source": "gateway", "target": "internet", "status": gateway_status if internet_status != "failed" else "failed", "label": "Internet route"},
+        {"source": "dns", "target": "internet", "status": dns_status if internet_status != "failed" else "failed", "label": "Name resolution"},
+        {"source": "internet", "target": "cloud", "status": internet_status, "label": "External services"},
+        {"source": "device", "target": "backup", "status": backup_status, "label": "Failover standby"},
+    ]
     return {
-        "nodes": [
-            {"id": "device", "label": "User Device", "status": "active", "x": 50, "y": 50},
-            {"id": "router", "label": "Local Router", "status": "active", "x": 50, "y": 68},
-            {"id": "gateway", "label": "Gateway", "status": "active" if state != "offline" else "failed", "x": 30, "y": 82},
-            {"id": "dns", "label": "DNS Server", "status": "active" if state != "offline" else "failed", "x": 70, "y": 82},
-            {"id": "internet", "label": "Internet", "status": "active" if state == "online" else "failed", "x": 50, "y": 92},
-            {"id": "backup", "label": "Backup Network", "status": "standby", "x": 82, "y": 68},
-        ],
-        "links": [
-            {"source": "device", "target": "router", "status": "active"},
-            {"source": "router", "target": "gateway", "status": "active" if state != "offline" else "failed"},
-            {"source": "router", "target": "dns", "status": "active" if state != "offline" else "failed"},
-            {"source": "gateway", "target": "internet", "status": "active" if state == "online" else "failed"},
-            {"source": "dns", "target": "internet", "status": "active" if state == "online" else "failed"},
-            {"source": "device", "target": "backup", "status": "backup"},
-        ],
+        "mode": monitoring["mode"],
+        "scenario": scenario,
+        "updated_at": datetime.utcnow().isoformat() + "Z",
+        "summary": {
+            "connection_status": status["status"],
+            "latency": status["latency"],
+            "packet_loss": status["packet_loss"],
+            "jitter": status["jitter"],
+            "dns_response": status["dns_response"],
+            "health_score": status["health_score"],
+        },
+        "nodes": nodes,
+        "links": links,
+        "interfaces": interfaces,
     }
 
 

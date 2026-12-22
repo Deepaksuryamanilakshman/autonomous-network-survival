@@ -36,7 +36,7 @@ const navItems = [
   ['Outage Simulator', '/simulator', CloudOff],
   ['Autonomous Recovery', '/recovery', RotateCcw],
   ['Offline Survival', '/offline', ListChecks],
-  ['AI Intelligence', '/intelligence', Cpu],
+  ['Network Analysis', '/intelligence', Cpu],
   ['Analytics & Reports', '/analytics', BarChart3],
   ['Event Logs', '/events', Radio],
   ['Settings', '/settings', Settings],
@@ -240,7 +240,7 @@ function Recommendation({ status }) {
   let text = 'No immediate action required. Continue monitoring network conditions.'
   if (status?.status === 'offline') text = 'Check router, gateway and DNS connectivity. Evaluate the backup route.'
   if (status?.status === 'unstable') text = 'Network degradation detected. Monitor latency and packet loss.'
-  return <div className="recommendation"><Cpu size={17} /><div><span>AI Recommendation</span><p>{text}</p></div></div>
+  return <div className="recommendation"><Cpu size={17} /><div><span>Operational Recommendation</span><p>{text}</p></div></div>
 }
 
 function Monitoring({ status, chartData, now, lastUpdated }) {
@@ -392,7 +392,7 @@ function Intelligence() {
   useEffect(() => { Promise.all([api('/api/ai/anomalies'), api('/api/ai/predictions')]).then(([a, p]) => { setAnomaly(a); setPrediction(p) }).catch(console.error) }, [])
   return (
     <div className="page">
-      <div className="page-heading"><div><span className="eyebrow">AI ENGINE</span><h2>Network Intelligence</h2></div></div>
+      <div className="page-heading"><div><span className="eyebrow">ANALYSIS ENGINE</span><h2>Network Analysis</h2></div></div>
       <div className="metrics-grid three">
         <MetricCard label="Anomaly Score" value={anomaly?.anomaly_score ?? '--'} icon={Cpu} tone="cyan" detail={anomaly?.anomaly_detected ? 'Anomaly detected' : 'No anomaly detected'} />
         <MetricCard label="Prediction" value={prediction?.probability ? `${Math.round(prediction.probability * 100)}%` : '--'} icon={Activity} tone="amber" detail={prediction?.prediction || 'Calculating'} />

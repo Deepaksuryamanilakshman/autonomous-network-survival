@@ -1,0 +1,72 @@
+batch_id: autonomous-network-survival
+status: completed
+required_endpoints:
+  - method: GET
+    path: /api/health
+    status: implemented
+  - method: GET
+    path: /api/network/status
+    status: implemented
+  - method: GET
+    path: /api/network/metrics
+    status: implemented
+  - method: GET
+    path: /api/network/interfaces
+    status: implemented
+  - method: GET
+    path: /api/network/topology
+    status: implemented
+  - method: POST
+    path: /api/simulation/start
+    status: implemented
+  - method: POST
+    path: /api/simulation/pause
+    status: implemented
+  - method: POST
+    path: /api/simulation/resume
+    status: implemented
+  - method: POST
+    path: /api/simulation/stop
+    status: implemented
+  - method: GET
+    path: /api/recovery/status
+    status: implemented
+  - method: POST
+    path: /api/recovery/execute
+    status: implemented
+  - method: GET
+    path: /api/offline/tasks
+    status: implemented
+  - method: POST
+    path: /api/offline/tasks
+    status: implemented
+  - method: POST
+    path: /api/sync/execute
+    status: implemented
+  - method: GET
+    path: /api/ai/anomalies
+    status: implemented
+  - method: GET
+    path: /api/ai/predictions
+    status: implemented
+  - method: GET
+    path: /api/analytics/summary
+    status: implemented
+  - method: GET
+    path: /api/events
+    status: implemented
+  - method: GET
+    path: /api/reports/export
+    status: implemented
+verification:
+  frontend_test: PASS
+  frontend_build: PASS
+  backend_health: PASS
+  anomaly_probe: PASS
+  real_network_probe: PASS
+  simulation_mode_switch: PASS
+  complete_outage_scenario: PASS
+  pause_resume_stop_controls: PASS
+warnings:
+  - severity: LOW
+    message: "Frontend build reports a large-bundle advisory for the bundled chart and icon dependencies."
